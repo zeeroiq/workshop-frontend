@@ -1,4 +1,5 @@
-import { authService } from '../authService';
+import {authService} from '../authService';
+import {readChatSseStream} from '../../widget/sseParser.js';
 
 const API_BASE_URL = import.meta.env.VITE_APP_API_URL || '';
 
@@ -66,42 +67,8 @@ export const openChatStream = (chatbotId, apiKey, body, { onToken, onDone, onErr
         if (!res.ok) {
             throw new Error(`HTTP error! status: ${res.status}`);
         }
-        
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
 
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || ''; // Keep the last incomplete line in buffer
-
-            for (let line of lines) {
-                line = line.trim();
-                if (line.startsWith('data:')) {
-                    const dataStr = line.slice(5).trim();
-                    try {
-                        const data = JSON.parse(dataStr);
-                        if (data.done) {
-                            onDone?.(data);
-                        } else {
-                            onToken?.(data);
-                        }
-                    } catch (e) {
-                        console.warn('[SiteIQ] Parse error in chat stream', e);
-                    }
-                } else if (line.startsWith('event:')) {
-                    const eventType = line.slice(6).trim();
-                    if (eventType === 'error') {
-                        // The next line should be data: containing the error
-                        // We will handle it when processing data:
-                    }
-                }
-            }
-        }
+        await readChatSseStream(res, {onToken, onDone});
     }).catch(err => {
         if (err.name !== 'AbortError') {
             onError?.(err);
