@@ -1,4 +1,5 @@
 import axios from 'axios';
+import {readChatSseStream} from './sseParser.js';
 
 // Get base URL relative to where the widget script is loaded from, or fallback to current origin
 const getBaseUrl = () => {
@@ -58,42 +59,10 @@ const createPublicApi = (chatbotId, apiKey) => {
                         throw new Error(`HTTP error! status: ${response.status}`);
                     }
 
-                    const reader = response.body.getReader();
-                    const decoder = new TextDecoder();
-                    
-                    let done = false;
-                    while (!done) {
-                        const { value, done: readerDone } = await reader.read();
-                        done = readerDone;
-                        if (value) {
-                            const chunk = decoder.decode(value, { stream: true });
-                            const lines = chunk.split('\n');
-                            
-                            for (const line of lines) {
-                                if (line.startsWith('data:')) {
-                                    const dataStr = line.replace('data:', '').trim();
-                                    if (!dataStr) continue;
-                                    
-                                    try {
-                                        const parsed = JSON.parse(dataStr);
-                                        // Support the backend's ChatToken signature: token, done, sources
-                                        if (parsed.done) {
-                                            onComplete?.(parsed.sources);
-                                            resolve();
-                                            return;
-                                        } else {
-                                            onMessage?.(parsed.token || '');
-                                        }
-                                    } catch (e) {
-                                        console.error('Error parsing SSE data', e, dataStr);
-                                    }
-                                } else if (line.startsWith('event: error')) {
-                                    throw new Error('Server returned stream error event');
-                                }
-                            }
-                        }
-                    }
-                    onComplete?.();
+                    await readChatSseStream(response, {
+                        onToken: (parsed) => onMessage?.(parsed.token || ''),
+                        onDone: (parsed) => onComplete?.(parsed?.sources),
+                    });
                     resolve();
                 } catch (err) {
                     if (err.name === 'AbortError') {
@@ -104,8 +73,6 @@ const createPublicApi = (chatbotId, apiKey) => {
                         reject(err);
                     }
                 }
-                
-                return abortController;
             });
         },
         

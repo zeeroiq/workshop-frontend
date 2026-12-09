@@ -121,19 +121,17 @@ const SiteIQWidget = ({ chatbotId, apiKey }) => {
                         m.id === aiMsgId ? { ...m, content: m.content + chunk } : m
                     ));
                 },
-                (err) => {
-                    setMessages(prev => prev.map(m => 
-                        m.id === aiMsgId ? { ...m, content: m.content + '\n\n*Error: Failed to fetch response.*' } : m
-                    ));
-                    setIsTyping(false);
-                },
+                null,
                 () => {
                     setIsTyping(false);
                 }
             );
         } catch (err) {
-            setMessages(prev => prev.map(m => 
-                m.id === aiMsgId ? { ...m, content: '*Error communicating with server.*' } : m
+            const errorDetail = err?.message ? `Error: ${err.message}` : 'Error communicating with server.';
+            setMessages(prev => prev.map(m =>
+                m.id === aiMsgId
+                    ? {...m, content: m.content ? `${m.content}\n\n*${errorDetail}*` : `*${errorDetail}*`}
+                    : m
             ));
             setIsTyping(false);
         }
